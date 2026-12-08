@@ -63,12 +63,31 @@ body { margin: 0; background: #12161f; color: #e8ecf3; font-family: "Hiragino Sa
   // 新しい版があればダウンロード、なければ端末に保存した分を使う
   let ver = null;
   try { const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' }); if (r.ok) ver = await r.json(); } catch (e) { }
+  async function downloadImageParts(onp) {
+    const bytes = new Uint8Array(ver.imgSize);
+    let offset = 0;
+    for (const { name, size } of ver.imgParts) {
+      const part = await download(name + '?v=' + ver.img, size, (p, got) => {
+        onp(Math.min(0.99, (offset + got) / bytes.length), offset + got, bytes.length);
+      });
+      if (part.byteLength !== size) throw new Error('Unexpected image part size');
+      bytes.set(new Uint8Array(part), offset);
+      offset += size;
+    }
+    if (offset !== bytes.length) throw new Error('Unexpected image bundle size');
+    onp(1, offset, offset);
+    return bytes.buffer;
+  }
   async function getFile(name, onp) {
     const cached = await DB.get(name);
     if (cached && (!ver || cached.v === ver[name])) { onp(1, 0, 0, true); return cached.bytes; }
     if (!ver) throw new Error('offline');
     let bytes;
-    try { bytes = await download(name + '.bin?v=' + ver[name], ver[name + 'Size'], onp); }
+    try {
+      bytes = name === 'img' && ver.imgParts?.length
+        ? await downloadImageParts(onp)
+        : await download(name + '.bin?v=' + ver[name], ver[name + 'Size'], onp);
+    }
     catch (e) { if (cached) { onp(1, 0, 0, true); return cached.bytes; } throw e; }
     DB.put(name, { v: ver[name], bytes });
     return bytes;
