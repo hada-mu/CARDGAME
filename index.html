@@ -79,7 +79,10 @@ body { margin: 0; background: #12161f; color: #e8ecf3; font-family: "Hiragino Sa
     return bytes.buffer;
   }
   async function getFile(name, onp) {
-    const cached = await DB.get(name);
+    const saved = await DB.get(name);
+    // 旧ローダーが画像の先頭パートだけを同じ画像バージョンで保存した場合は再取得する。
+    const cached = saved && (!ver || saved.v !== ver[name] ||
+      !ver[name + 'Size'] || saved.bytes?.byteLength === ver[name + 'Size']) ? saved : null;
     if (cached && (!ver || cached.v === ver[name])) { onp(1, 0, 0, true); return cached.bytes; }
     if (!ver) throw new Error('offline');
     let bytes;
